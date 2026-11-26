@@ -3,11 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#ffca4f">
+  <meta name="theme-color" content="#ffc129">
   <meta name="description" content="An interactive number-line learning tool for Malaysian Math Year 3 pupils.">
   <title>Smart Number Line - Math Year 3</title>
   <link rel="icon" type="image/png" href="edcloud-app-icon.png">
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="money-theme.css">
 </head>
 <body>
   <section class="auth-gate" id="authGate" role="status" aria-live="polite" aria-atomic="true" aria-labelledby="authTitle">
@@ -21,7 +22,7 @@
   <div class="app-shell" hidden>
     <header class="topbar">
       <div class="brand">
-        <span class="brand-icon" aria-hidden="true">↔</span>
+        <img class="brand-icon" src="edcloud-app-icon.png" alt="" aria-hidden="true" draggable="false">
         <div>
           <h1 data-i18n="appTitle">Jom Main Garis Nombor!</h1>
           <p data-i18n="appSubtitle">Lihat, tekan dan cari jawapan.</p>
@@ -29,6 +30,9 @@
         </div>
       </div>
       <div class="header-actions">
+        <button class="fullscreen-toggle" id="fullscreenToggle" type="button" aria-pressed="false">
+          <span aria-hidden="true">⛶</span><span>Skrin penuh</span>
+        </button>
         <button class="sound-toggle" id="soundToggle" type="button" aria-pressed="true">
           <span aria-hidden="true">🔊</span><span data-i18n="soundOn">Bunyi: Buka</span>
         </button>
@@ -108,6 +112,7 @@
   </div>
 
   <script src="grade-config.js"></script>
+  <script src="classroom-view.js"></script>
   <script type="module" src="auth-bootstrap.js"></script>
 </body>
 </html>
