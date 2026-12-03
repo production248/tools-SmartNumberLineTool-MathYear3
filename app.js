@@ -141,6 +141,101 @@ const state = {
   pattern: initialEdition ? { ...initialEdition.pattern } : { start: 120, step: 5, direction: 1, directionMode: "random", missingIndex: 3, level: 1000 }
 };
 
+function guideStep(id, target, titles, body) {
+  const content = Object.fromEntries(["bm", "zh", "en"].map((lang, index) => [
+    lang, { title: titles[index], body: typeof body === "string" ? messages[lang][body] : body[index] }
+  ]));
+  const narration = Object.fromEntries(["bm", "zh", "en"].map(lang => [
+    lang, new URL(`assets/operation-guide/voices/${lang}/contextual/${id}.mp3`, document.baseURI).href
+  ]));
+  return { id, target, content, narration };
+}
+
+const GUIDE_STEPS = {
+  explore: [
+    guideStep("explore-pick", "#numberLine", ["Pilih nombor","选择数字","Pick a number"], "promptExplore"),
+    guideStep("explore-jump", "#controlsHost .stepper", ["Lompat pada garis","在数轴上跳一跳","Jump along the line"], ["Tekan butang tambah atau tolak untuk melompat pada garis nombor.","按加号或减号，在数轴上跳一跳。","Press plus or minus to jump along the number line."]),
+    guideStep("explore-hear", "#speakBtn", ["Dengar nombor","听一听数字","Hear the number"], ["Tekan 'Dengar nombor.'","按 “听数字”。","Press 'Hear the number.'"])
+  ],
+  compare: [
+    guideStep("compare-enter", "#controlsHost .field-row", ["Masukkan dua nombor","输入两个数","Enter two numbers"], ["Taip satu nombor dalam setiap kotak.","在每个框里输入一个数。","Type a number in each box."]),
+    guideStep("compare-look", "#numberLine", ["Banding nombor","比较数字","Compare numbers"], ["Lihat dua nombor pada garis nombor. Nombor di kanan lebih besar.","看看数轴上的两个数。右边的数比较大。","Look at the two numbers on the line. The number farther right is greater."]),
+    guideStep("compare-answer", "#answerArea", ["Pilih jawapan","选择答案","Choose an answer"], "compareHint"),
+    guideStep("compare-different", "#controlsHost .field-row", ["Pilih dua nombor","选择两个数","Choose two numbers"], ["Masukkan dua nombor yang berlainan.","输入两个不同的数。","Enter two different numbers."])
+  ],
+  rounding: [
+    guideStep("rounding-enter", ".control-panel", ["Pilih nombor","选一个数","Choose a number"], [
+      "Taip nombor dalam kotak, atau tekan 'Cuba soalan lain' untuk mendapatkan nombor rawak.",
+      "在框里输入一个数，或点击 “换一题” 随机选一个数。",
+      "Type a number in the box, or click 'Try another one' to get a random number."
+    ]),
+
+    guideStep("rounding-base", "#roundBase", ["Pilih cara membundar","选择取整单位","Choose what to round to"], [
+      "Pada 'Bundar kepada', pilih 'Puluh terdekat', 'Ratus terdekat' atau 'Ribu terdekat'.",
+      "在 “取整单位” 中，选择 “最接近的十”、“最接近的百” 或 “最接近的千”。",
+      "Under 'Round to', choose 'Nearest 10', 'Nearest 100' or 'Nearest 1,000'."
+    ]),
+    guideStep("rounding-look", "#numberLine", ["Lihat nombor","看数轴","Look at the line"], ["Lihat nombor dan kedua-dua hujung garis nombor.","看看数轴上标出的数，再看看两端的数。","Look at the marked number and the numbers at both ends of the line."]),
+    guideStep("rounding-answer", "#answerArea", ["Pilih jawapan terdekat","选择最近的答案","Choose the nearest answer"], "roundHint")
+  ],
+  pattern: [
+    guideStep("pattern-direction", "#patternDirection", ["Pilih arah","选择方向","Choose a direction"], ["Pilih 'Arah pola' untuk melihat nombor menaik atau menurun.","用 “规律方向” 选择顺序或逆序。","Use 'Pattern direction' to see numbers go up or down."]),
+    guideStep("pattern-observe", "#numberLine", ["Lihat perubahan nombor","看看数怎样变化","Look at how the numbers change"], [
+      "Lihat nombor pada rajah. Berapakah perubahan dari satu nombor ke nombor seterusnya?",
+      "看看图中的数。每次增加或减少多少？",
+      "Look at the numbers in the diagram. How much do they go up or down each time?"
+    ]),
+    guideStep("pattern-missing", "#patternAnswer", ["Isi tempat kosong","填入缺少的数","Fill in the missing number"], "patternHint"),
+    guideStep("pattern-check", "#checkPattern", ["Semak jawapan","检查答案","Check your answer"], [
+      "Tekan 'Semak' untuk melihat sama ada jawapan anda betul.",
+      "按 “检查”，看看你的答案对不对。",
+      "Press 'Check' to see if your answer is correct."
+    ])
+  ]
+};
+
+let operationGuide;
+let configuredGuideKey;
+const guideKey = () => state.mode === "compare" ? `compare:${state.compare.a === state.compare.b}` : state.mode;
+
+function getGuideSteps() {
+  const steps = GUIDE_STEPS[state.mode];
+  if (state.mode !== "compare") return steps;
+  return state.compare.a === state.compare.b ? steps.slice(3) : steps.slice(0, 3);
+}
+
+function refreshOperationGuide() {
+  const key = guideKey();
+  if (!operationGuide || key === configuredGuideKey) return;
+  operationGuide.close("activity-changed");
+  operationGuide.configure({ steps: getGuideSteps() });
+  configuredGuideKey = key;
+}
+
+async function initOperationGuide() {
+  try {
+    await import("./shared-components-loader.js");
+    const sharedGuide = await window.EdCloudOperationGuideReady;
+    if (!sharedGuide?.mount) return;
+    operationGuide = sharedGuide.mount({
+      guideId: "math-y3-smart-number-line",
+      language: state.lang,
+      soundEnabled: state.soundEnabled,
+      dockOffset: { right: 16, bottom: 20, mobileRight: 10, mobileBottom: 20 },
+      steps: getGuideSteps()
+    });
+    configuredGuideKey = guideKey();
+    operationGuide.addEventListener("guide-closed", event => {
+      if (event.detail.reason === "escape" &&
+          (document.activeElement === document.body || document.activeElement === operationGuide)) {
+        operationGuide.shadowRoot?.querySelector(".actor-button")?.focus({ preventScroll: true });
+      }
+    });
+  } catch (error) {
+    console.warn("Shared operation guide failed to initialize.", error);
+  }
+}
+
 function t(key, ...args) {
   const value = messages[state.lang][key];
   return typeof value === "function" ? value(...args) : value;
@@ -747,6 +842,7 @@ function renderPattern() {
 
 function renderActivity() {
   ({ explore: renderExplore, compare: renderCompare, rounding: renderRounding, pattern: renderPattern })[state.mode]();
+  refreshOperationGuide();
 }
 
 function makeNewQuestion() {
@@ -784,6 +880,7 @@ document.querySelectorAll(".mode-tab").forEach(button => {
 document.querySelectorAll(".language-btn").forEach(button => {
   button.addEventListener("click", () => {
     state.lang = button.dataset.lang;
+    operationGuide?.setLanguage(state.lang);
     setStaticTranslations();
     renderMode();
   });
@@ -804,6 +901,7 @@ ui.line.addEventListener("pointerdown", event => {
 ui.newQuestion.addEventListener("click", makeNewQuestion);
 ui.sound.addEventListener("click", () => {
   state.soundEnabled = !state.soundEnabled;
+  operationGuide?.setSoundEnabled(state.soundEnabled);
   saveSoundPreference();
   updateSoundToggle();
   if (state.soundEnabled) playUiSound("click");
@@ -857,3 +955,4 @@ ui.speak.addEventListener("click", () => {
 
 setStaticTranslations();
 renderMode();
+initOperationGuide();
