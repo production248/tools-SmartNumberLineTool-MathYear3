@@ -59,6 +59,7 @@ const ui = {
 
 const messages = {
   bm: {
+    successCheer: "Hebat! Kamu berjaya menyelesaikannya.", successReview: "Lihat jawapan", successNext: "Soalan seterusnya",
     appTitle: "Jom Main Garis Nombor!",
     appSubtitle: "Lihat, tekan dan cari jawapan.",
     modeExplore: "Kenal Nombor", modeCompare: "Mana Lebih Besar?", modeRounding: "Nombor Terdekat", modePattern: "Cari Pola",
@@ -86,6 +87,7 @@ const messages = {
     markerA: "Nombor A", markerB: "Nombor B", midpoint: "Titik tengah", missing: "Hilang"
   },
   zh: {
+    successCheer: "太棒了！你找到了正确答案。", successReview: "回看答案", successNext: "下一题",
     appTitle: "一起玩数轴！", appSubtitle: "看一看、点一点、找答案。",
     modeExplore: "认识数字", modeCompare: "谁比较大？", modeRounding: "找最近的数", modePattern: "找规律",
     controls: "选择数字", yourTask: "来试一试！", newQuestion: "换一题",
@@ -108,6 +110,7 @@ const messages = {
     enterAnswer: "输入答案", samePlace: "两个数字在相同的位置。", markerA: "数字 A", markerB: "数字 B", midpoint: "中点", missing: "缺少"
   },
   en: {
+    successCheer: "Brilliant! You found the right answer.", successReview: "Review answer", successNext: "Next question",
     appTitle: "Number Line Fun!", appSubtitle: "Look, tap, and find the answer.",
     modeExplore: "Know Numbers", modeCompare: "Which Is Bigger?", modeRounding: "Nearest Number", modePattern: "Find the Pattern",
     controls: "Choose numbers", yourTask: "Let's try!", newQuestion: "Try another one",
@@ -341,8 +344,46 @@ function clearFeedback(message) {
 function showFeedback(message, success) {
   ui.feedback.className = `feedback ${success ? "success" : "error"}`;
   ui.feedback.textContent = message;
-  playUiSound(success ? "correct" : "wrong");
-  if (success) celebrate();
+  if (!success) playUiSound("wrong");
+}
+
+let celebratedQuestion;
+
+function celebrationQuestionKey() {
+  return JSON.stringify([state.mode, state[state.mode]]);
+}
+
+function showCorrectCelebration(answerText) {
+  const question = celebrationQuestionKey();
+  if (celebratedQuestion === question) return;
+  celebratedQuestion = question;
+
+  const celebration = window.EdCloudCorrectCelebration;
+  if (typeof celebration?.show === "function") {
+    const reviewTarget = ui.answer.querySelector(":focus") || ui.answer.querySelector("input, button");
+    try {
+      celebration.show({
+        animation: "random",
+        language: state.lang,
+        title: t("correct"),
+        message: t("successCheer"),
+        answerText,
+        soundEnabled: state.soundEnabled,
+        reviewText: t("successReview"),
+        nextText: t("successNext"),
+        onReview: () => {
+          playUiSound("click");
+          reviewTarget?.focus();
+        },
+        onNext: makeNewQuestion
+      });
+      return;
+    } catch (error) {
+      console.warn("Shared correct celebration failed; using the existing answer feedback.", error);
+    }
+  }
+  playUiSound("correct");
+  celebrate();
 }
 
 function setSpokenAnswer(text) {
@@ -600,12 +641,14 @@ function controlsForPattern() {
 }
 
 function generateCompareQuestion() {
+  celebratedQuestion = undefined;
   const { level } = state.compare;
   state.compare.a = randomInt(0, level);
   do { state.compare.b = randomInt(0, level); } while (state.compare.b === state.compare.a);
 }
 
 function generatePatternQuestion() {
+  celebratedQuestion = undefined;
   const { level, directionMode = "random" } = state.pattern;
   const stepChoices = level === 100
     ? [1, 2, 5, 10, 20]
@@ -750,6 +793,7 @@ function checkCompare(answer) {
   const isCorrect = answer === correctAnswer;
   showFeedback(isCorrect ? t("compareCorrect", formatNumber(a), relation, formatNumber(b)) : t("tryAgain"), isCorrect);
   setSpokenAnswer(isCorrect ? spokenComparison(a, relation, b) : "");
+  if (isCorrect) showCorrectCelebration(`${formatNumber(a)} ${correctAnswer} ${formatNumber(b)}`);
 }
 
 function roundingDetails() {
@@ -783,6 +827,7 @@ function checkRounding(answer) {
     : `${t("tryAgain")} ${t("roundExplain", formatNumber(details.lower), formatNumber(details.upper))}`;
   showFeedback(message, correct);
   setSpokenAnswer(correct ? numberWords(details.correct) : "");
+  if (correct) showCorrectCelebration(formatNumber(details.correct));
 }
 
 function patternValues() {
@@ -832,6 +877,7 @@ function renderPattern() {
       drawPatternTrack(values, state.pattern.missingIndex, true);
       ui.display.querySelector(".is-missing").textContent = formatNumber(answer);
       ui.display.querySelector(".is-missing").classList.add("is-revealed");
+      showCorrectCelebration(formatNumber(answer));
     }
   };
   document.getElementById("checkPattern").addEventListener("click", check);
@@ -841,11 +887,13 @@ function renderPattern() {
 }
 
 function renderActivity() {
+  if (celebratedQuestion !== celebrationQuestionKey()) celebratedQuestion = undefined;
   ({ explore: renderExplore, compare: renderCompare, rounding: renderRounding, pattern: renderPattern })[state.mode]();
   refreshOperationGuide();
 }
 
 function makeNewQuestion() {
+  celebratedQuestion = undefined;
   playUiSound("new");
   if (state.mode === "explore") {
     state.explore.value = randomInt(0, state.explore.range);
